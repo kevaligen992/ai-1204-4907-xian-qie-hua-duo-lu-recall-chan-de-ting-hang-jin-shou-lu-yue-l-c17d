@@ -160,6 +160,36 @@ def run_degraded_scenarios(db_path: Path, sample_dir: Path) -> dict[str, Any]:
     }
 
 
+def run_reopen_scenario(
+    db_path: Path,
+    sample_dir: Path,
+    scenario_path: Path,
+    *,
+    scope_override: str | None = None,
+    as_of_override: str | None = None,
+    export_path: Path | None = None,
+) -> dict[str, Any]:
+    """Run the post-hoc sampling embargo reopen/backfill scenario and optional export."""
+    runtime = FloralRecallRuntime(db_path=db_path, sample_dir=sample_dir, bootstrap_samples=True)
+    with scenario_path.open("r", encoding="utf-8") as fh:
+        scenario = json.load(fh)
+    if scope_override:
+        scenario["scope_mode"] = scope_override
+    if as_of_override:
+        scenario["as_of_ts"] = as_of_override
+    report = runtime.order_reopen.dispose(scenario)
+    output: dict[str, Any] = {
+        "mode": "order_reopen",
+        "scenario_id": scenario.get("scenario_id"),
+        "report": report.to_dict(),
+        "ledger_summary": runtime.order_reopen.ledger_summary(),
+    }
+    if export_path is not None:
+        receipt = runtime.order_reopen.export_json(export_path)
+        output["export_receipt"] = receipt.to_dict()
+    return output
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="flower_cold_recall",
@@ -194,6 +224,36 @@ def build_parser() -> argparse.ArgumentParser:
     p_led.add_argument("--db", default=None, help="SQLite WAL database path")
     p_led.add_argument("--run-id", default=None, help="Optional run ID filter")
     p_led.add_argument("--export", default=None, help="Optional atomic JSON export file path")
+
+    p_reopen = sub.add_parser(
+        "reopen",
+        aliases=[
+            "order-reopen",
+            "order-reopen-ledger",
+            "order-recall-reopen",
+            "sampling-embargo",
+            "post-hoc-embargo",
+            "post-hoc-sampling-embargo",
+            "embargo-reopen",
+            "trace-embargo",
+        ],
+        help="Dispose post-hoc sampling embargo: reviewable reopen/keep boundary + current-recall backfill",
+    )
+    p_reopen.add_argument("--db", default=None, help="SQLite WAL database path")
+    p_reopen.add_argument("--sample-dir", default=None, help="Sample data directory")
+    p_reopen.add_argument(
+        "--scenario",
+        default=None,
+        help="Path to order-reopen scenario JSON (default: sample_data/order_reopen_scenario.json)",
+    )
+    p_reopen.add_argument(
+        "--scope",
+        default=None,
+        choices=["WIDE", "NARROW", "WIDE_BATCH_TRACE", "PRE_OUTBOUND_GATE"],
+        help="Override boundary scope mode (WIDE=同批宽撤回 / NARROW=出库前窄边界)",
+    )
+    p_reopen.add_argument("--as-of", default=None, help="Override disposition as-of UTC timestamp")
+    p_reopen.add_argument("--export", default=None, help="Optional M8 ledger atomic JSON export path")
     return parser
 
 
@@ -258,6 +318,31 @@ def main(argv: Sequence[str] | None = None) -> int:
             if args.export:
                 receipt = runtime.ledger.export_json(args.export, run_id=args.run_id)
                 output["export_receipt"] = receipt.to_dict()
+        elif args.command in (
+            "reopen",
+            "order-reopen",
+            "order-reopen-ledger",
+            "order-recall-reopen",
+            "sampling-embargo",
+            "post-hoc-embargo",
+            "post-hoc-sampling-embargo",
+            "embargo-reopen",
+            "trace-embargo",
+        ):
+            scenario_path = (
+                Path(args.scenario) if args.scenario else (sample_dir / "order_reopen_scenario.json")
+            )
+            if not scenario_path.is_file():
+                parser.error(f"Reopen scenario file not found: {scenario_path}")
+                return 2
+            output = run_reopen_scenario(
+                db_path,
+                sample_dir,
+                scenario_path,
+                scope_override=args.scope,
+                as_of_override=args.as_of,
+                export_path=Path(args.export) if args.export else None,
+            )
         else:
             parser.error(f"Unknown command: {args.command}")
             return 2

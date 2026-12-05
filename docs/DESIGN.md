@@ -3,7 +3,7 @@
 ## 1. 系统定位与架构概览
 
 - 领域：AI/ML - 搜索与推荐
-- 核心机制：实现鲜切花多路时点召回（BM25 / 花期语义 / 复购协同）、单调缩放不变的经验分位数与 RRF 秩融合、极值平移 LogSumExp/Softmax、冷链航空停航显式优先级与半开时段裁决、SQLite WAL 瓶插衰败禁售版本重叠拦截、指纹联动缓存失效、IPS 位置纠偏重排以及精确守恒折损台账。
+- 核心机制：实现鲜切花多路时点召回（BM25 / 花期语义 / 复购协同）、单调缩放不变的经验分位数与 RRF 秩融合、极值平移 LogSumExp/Softmax、冷链航空停航显式优先级与半开时段裁决、SQLite WAL 瓶插衰败禁售版本重叠拦截、指纹联动缓存失效、IPS 位置纠偏重排以及精确守恒折损台账，并新增 M8 事后抽检禁售追溯：已确认花单的宽/窄重开保留边界、仅以当前召回补位、事实指纹失效与确定性幂等确认/折损批次。
 - 使用者与场景：生鲜花卉供应链检索与推荐工程师在昆明/玉溪/大理/广州多产地冷链场景下，联调多路召回、停航禁售联动更新与异常退化守恒核验。
 - **业务对象与输出**：对象：花店鲜花寻源查询与冷链干线运力/花期禁售表；结果：校准多路融合候选花单与停航衰败批次拦截记录
 - **运行与存储基线**：零第三方运行时依赖；持久化采用本地 SQLite WAL 事务与原子 JSON 快照写入，支持只读目录挂载下自动回退临时运行目录。
@@ -21,6 +21,7 @@
 | 装箱运力配额与退化度量 | 校验冷藏箱数/货重配额并计算零可履约安全评估指标 | `POST /api/packing/filter` | `src/flower_cold_recall/packing_quota_filter/quota_evaluator.py` `src/flower_cold_recall/packing_quota_filter/contracts.py` `src/flower_cold_recall/packing_quota_filter/service.py` | `tests/test_packing_quota_filter.py` |
 | 可履约融合重排与缓存联动 | 结合停航/禁售/配额执行 IPS 位置纠偏重排与指纹缓存失效 | `POST /api/bouquet/rank` | `src/flower_cold_recall/bouquet_recall_ranker/fulfillment_ranker.py` `src/flower_cold_recall/bouquet_recall_ranker/contracts.py` `src/flower_cold_recall/bouquet_recall_ranker/service.py` | `tests/test_bouquet_recall_ranker.py` |
 | 召回折损归因与守恒台账 | 落盘逐批次折损原因、校验召回守恒并原子导出 JSON | `POST /api/ledger/export` | `src/flower_cold_recall/floral_drop_ledger/conservation_store.py` `src/flower_cold_recall/floral_drop_ledger/contracts.py` `src/flower_cold_recall/floral_drop_ledger/service.py` | `tests/test_floral_drop_ledger.py` |
+| 事后抽检禁售追溯重开与当前召回补位 | 追溯窗覆盖已确认花批后产出可复核宽/窄重开保留边界；重开单仅以当前召回补位；事实指纹变更作废旧补位；同单同事实幂等确认与折损批次；补位失败保持待处理 | `POST /api/order-reopen/dispose`（别名 `/api/orders/reopen`、`/api/post-hoc-embargo/dispose`、`/api/sampling-embargo/dispose`）、`cli reopen` | `src/flower_cold_recall/order_reopen/boundary.py` `reopen_store.py` `backfill.py` `service.py` `contracts.py` | `tests/test_order_reopen.py` |
 
 ## 3. 边界条件与可靠性设计
 
@@ -36,6 +37,8 @@
 | 空集与零正样本安全评测 | 恶劣天气停航或超大订单导致可履约候选归零或相关集为空；直觉处理易导致：直接算 Precision/Recall/F1/NDCG 抛出除零异常或报虚假 `1.0` | 显式区分 `ZERO_DELIVERABLE`、`EMPTY_GROUND_TRUTH`、`EMPTY_RECALL_POOL` 状态码与零安全指标 | `src/flower_cold_recall/packing_quota_filter/quota_evaluator.py:167` | `tests/test_packing_quota_filter.py::TestPackingQuotaFilter::test_zero_deliverable_and_empty_ground_truth_safe_metrics` |
 | 多路异构分数融合与位置纠偏 | BM25、余弦与复购量纲差异大，且尾部优质花材历史曝光偏低；直觉处理易导致：原始分直接相加被高量纲路垄断，且尾部优质品种难以翻身 | 采用中位秩分位数校准 + RRF 秩融合（单路放大 1000 倍排序不变）叠加 IPS 逆倾向位置纠偏 | `src/flower_cold_recall/hybrid_flower_fusion/rank_calibrator.py:92` | `tests/test_hybrid_flower_fusion.py::TestHybridFlowerFusion::test_channel_constant_scaling_invariance_rrf_and_quantile` |
 | 版本与参数变更缓存自动失效 | 上游禁售表、停航规则或融合超参更新后复用陈旧召回缓存；直觉处理易导致：已禁售/已停航花材继续留在缓存推荐单中且无法发现计算图成环 | 组合代码版本+查询+策略+禁售指纹+航线指纹+配额摘要作缓存键，变更即失效重算并校验阶段 DAG 无环 | `src/flower_cold_recall/bouquet_recall_ranker/fulfillment_ranker.py:80` | `tests/test_bouquet_recall_ranker.py::TestBouquetRecallRanker::test_cache_invalidation_on_embargo_and_route_fingerprint_change` |
+| 事后抽检追溯的宽/窄撤回边界 | 抽检禁售窗口覆盖已确认花单花批后，撤回过宽会让同批排产花单大面积重开，过窄会放过已受影响单；直觉处理易导致按批次一刀切或只看订单状态，边界不可复核 | 逐行计算禁售半开窗与花单暴露窗 `[confirmed_ts, outbound_ts\|as_of)` 的重叠并留证；同时产出 `WIDE_BATCH_TRACE`（全重开含已出库）与 `PRE_OUTBOUND_GATE`（未出库重开、已出库保留挂追溯）两套动作及 `wide_only` 分歧集，决策带规则版本与事实摘要 | `src/flower_cold_recall/order_reopen/boundary.py:64` | `tests/test_order_reopen.py::OrderReopenBoundaryTest::test_narrow_boundary_matches_reviewable_reopen_keep_partition` |
+| 旧补位判定与新旧事实混用 | 禁售/停航规则更新后仍引用旧补位候选或旧确认；同单同事实重跑插入重复确认/折损行；补位无候选时误标已确认 | 事实摘要绑定 M4/M3/策略/配额/通知指纹，变更即把旧 `BFE` 置 `STALE_INVALIDATED`、旧 `CONF` 置 `SUPERSEDED_STALE`；所有记录用 `(order_id, fact_digest)` 确定性主键 upsert；补位实时走当前 M1→M6 并剔除受影响批；失败仅置 `REOPENED_PENDING` | `src/flower_cold_recall/order_reopen/service.py:230` `backfill.py:96` `reopen_store.py:175` | `tests/test_order_reopen.py::FactInvalidationTest`、`IdempotencyTest`、`BackfillBehaviorTest` |
 
 ## 4. 核心不变式与一致性约束
 
@@ -43,6 +46,8 @@
 - 缩放与顺序不变量：将任意单路正向原始分乘以任意常数 `c > 0` 后，融合排序与融合分差值 `< 1e-12`；打乱同航线多条并发规则顺序后，胜出规则与被遮蔽规则清单完全一致。
 - 数值精度不变量：`±500` 极端 Logits 下的 `stable_logsumexp` 相对 50 位 `Decimal` 参考基线绝对误差 `< 1e-9`，且 Softmax 概率和满足 `|sum(p) - 1.0| < 1e-9`。
 - 跨模块指纹传播不变量：`vase_life_embargo` 发布或撤销版本后自动同步 `flight_route_gate` 绑定指纹，并在下次 `bouquet_recall_ranker` 检索时触发 `MISS_INVALIDATED` 重算与 `floral_drop_ledger` 更新落账。
+- M8 边界可复核不变量：每条 `REOPEN/KEEP` 决策都可回溯到具体 `(order_line, notice)` 的半开重叠区间、双方窗口、口径规则版本与事实摘要；`wide_only_reopen_order_ids` 精确等于宽/窄动作分歧集合，不存在无证据的撤回或保留。
+- M8 事实隔离与幂等不变量：`fact_digest` 任一上游指纹或通知集/口径/as-of 变化即产生新批次，旧补位判定与确认不得再作为当前结论；同一 `(order_id, fact_digest)` 重跑（含跨进程复用同一 SQLite）后 `BD/BFE/CONF/OLR/LR-BF` 主键集合与行数不变；补位失败时订单状态恒为 `REOPENED_PENDING` 且无活动确认。
 
 ## 5. 运行边界与非目标范围
 

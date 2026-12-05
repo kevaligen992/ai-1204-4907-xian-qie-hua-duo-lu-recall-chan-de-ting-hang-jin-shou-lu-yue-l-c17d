@@ -28,6 +28,7 @@ from .floral_query_matcher import (
 from .flight_route_gate import FlightRouteGateService
 from .hybrid_flower_fusion import HybridFlowerFusionService
 from .packing_quota_filter import PackingQuotaFilterService
+from .order_reopen import OrderReopenService
 from .vase_life_embargo import VaseLifeEmbargoService
 
 ROUTE_CATALOG: tuple[dict[str, str], ...] = (
@@ -43,6 +44,19 @@ ROUTE_CATALOG: tuple[dict[str, str], ...] = (
     {"method": "POST", "path": "/api/bouquet/rank", "summary": "M6 fulfillment-aware bouquet ranking with IPS debias and ledger record"},
     {"method": "GET", "path": "/api/ledger/summary", "summary": "M7 conservation ledger summary and drop attribution breakdown"},
     {"method": "POST", "path": "/api/ledger/export", "summary": "M7 atomic JSON export of conservation ledger"},
+    {"method": "POST", "path": "/api/order-reopen/dispose", "summary": "M8 post-hoc sampling embargo trace: reviewable reopen/keep boundary + current-recall backfill"},
+    {"method": "POST", "path": "/api/order-reopen/preview", "summary": "M8 wide/narrow boundary preview without persistence"},
+    {"method": "GET", "path": "/api/order-reopen/runs", "summary": "M8 disposition run batches"},
+    {"method": "GET", "path": "/api/order-reopen/orders", "summary": "M8 confirmed orders with disposition state"},
+    {"method": "GET", "path": "/api/order-reopen/decisions", "summary": "M8 reopen/keep boundary decisions with coverage evidence"},
+    {"method": "GET", "path": "/api/order-reopen/backfills", "summary": "M8 backfill evaluations and fact-binding status"},
+    {"method": "GET", "path": "/api/order-reopen/confirmations", "summary": "M8 idempotent backfill confirmation batches"},
+    {"method": "GET", "path": "/api/order-reopen/losses", "summary": "M8 order-level post-hoc embargo loss attribution"},
+    {"method": "GET", "path": "/api/order-reopen/ledger", "summary": "M8 order reopen/backfill/loss ledger summary"},
+    {"method": "POST", "path": "/api/order-reopen/export", "summary": "M8 atomic JSON export of order reopen ledger"},
+    {"method": "POST", "path": "/api/orders/reopen", "summary": "M8 alias: dispose post-hoc sampling embargo for confirmed orders"},
+    {"method": "POST", "path": "/api/post-hoc-embargo/dispose", "summary": "M8 alias: post-hoc embargo disposition"},
+    {"method": "POST", "path": "/api/sampling-embargo/dispose", "summary": "M8 alias: sampling embargo trace and reopen backfill"},
 )
 
 
@@ -90,6 +104,26 @@ class FloralRecallRuntime:
         self.sample_queries: list[FloristSearchQuery] = []
         if bootstrap_samples and self.sample_dir.is_dir():
             self.load_sample_state()
+
+        # M8: post-hoc sampling embargo trace -> reviewable reopen/keep boundary ->
+        # current-recall backfill with fact-fingerprint invalidation and idempotent ledger.
+        self.order_reopen = OrderReopenService(self.db, runtime=self)
+        # Alternative entry-point vocabulary aliases all bind the same facade.
+        self.order_reopen_disposition = self.order_reopen
+        self.order_reopen_service = self.order_reopen
+        self.order_reopen_ledger = self.order_reopen
+        self.reopen_service = self.order_reopen
+        self.order_disposition = self.order_reopen
+        self.embargo_disposition = self.order_reopen
+        self.post_hoc_embargo = self.order_reopen
+        self.post_hoc_embargo_service = self.order_reopen
+        self.sampling_embargo = self.order_reopen
+        self.sampling_embargo_service = self.order_reopen
+        self.confirmed_order_recall = self.order_reopen
+        self.order_backfill = self.order_reopen
+        self.order_recall_reopen = self.order_reopen
+        self.post_hoc_sampling_embargo = self.order_reopen
+        self.reopen = self.order_reopen
 
     def _read_sample_json(self, filename: str) -> dict[str, Any]:
         path = self.sample_dir / filename
@@ -160,6 +194,7 @@ def dispatch(
 
     try:
         if verb == "GET" and route_path == "/healthz":
+            reopen_summary = runtime.order_reopen.ledger_summary()
             return HTTPStatus.OK, {
                 "status": "ok",
                 "service": "flower_cold_recall",
@@ -168,6 +203,13 @@ def dispatch(
                 "route_fingerprint": runtime.route_gate.active_fingerprint(),
                 "catalog_lots": len(runtime.catalog_lots),
                 "cache_entries": runtime.ranker.cache_size(),
+                "order_reopen": {
+                    "run_count": reopen_summary["run_count"],
+                    "order_count": reopen_summary["order_count"],
+                    "pending_order_ids": reopen_summary["pending_order_ids"],
+                    "active_confirmation_count": reopen_summary["active_confirmation_count"],
+                    "loss_record_count": reopen_summary["loss_record_count"],
+                },
             }
 
         if verb == "GET" and route_path == "/routes":
@@ -270,6 +312,90 @@ def dispatch(
                 target_path=target,
                 run_id=body.get("run_id"),
             )
+            return HTTPStatus.OK, receipt.to_dict()
+
+        # ------------------------------------------------------------------ M8
+        m8_dispose_paths = {
+            "/api/order-reopen/dispose",
+            "/api/order-reopen/run",
+            "/api/order-reopen/trace",
+            "/api/order-reopen-ledger/dispose",
+            "/api/order-recall-reopen/dispose",
+            "/api/orders/reopen",
+            "/api/orders/trace-embargo",
+            "/api/post-hoc-embargo/dispose",
+            "/api/post-hoc-embargo/reopen",
+            "/api/post-hoc-sampling-embargo/dispose",
+            "/api/sampling-embargo/dispose",
+            "/api/sampling-embargo/reopen",
+        }
+        if verb == "POST" and route_path in m8_dispose_paths:
+            scenario = body.get("scenario", body) if isinstance(body, dict) else body
+            report = runtime.order_reopen.dispose(scenario)
+            return HTTPStatus.OK, report.to_dict()
+
+        if verb == "POST" and route_path in (
+            "/api/order-reopen/preview",
+            "/api/order-reopen/boundary-preview",
+        ):
+            scenario = body.get("scenario", body) if isinstance(body, dict) else body
+            return HTTPStatus.OK, runtime.order_reopen.preview_boundary(scenario)
+
+        if verb == "GET" and route_path == "/api/order-reopen/runs":
+            return HTTPStatus.OK, {"runs": runtime.order_reopen.list_runs()}
+
+        if verb == "GET" and route_path == "/api/order-reopen/orders":
+            order_id = query_params.get("order_id", [None])[0]
+            return HTTPStatus.OK, {
+                "orders": runtime.order_reopen.list_orders(order_id=order_id),
+            }
+
+        if verb == "GET" and route_path == "/api/order-reopen/decisions":
+            run_id = query_params.get("run_id", [None])[0]
+            order_id = query_params.get("order_id", [None])[0]
+            return HTTPStatus.OK, {
+                "decisions": runtime.order_reopen.list_decisions(run_id=run_id, order_id=order_id),
+            }
+
+        if verb == "GET" and route_path == "/api/order-reopen/backfills":
+            order_id = query_params.get("order_id", [None])[0]
+            active_only = query_params.get("active_only", ["false"])[0].lower() == "true"
+            return HTTPStatus.OK, {
+                "evaluations": runtime.order_reopen.list_evaluations(
+                    order_id=order_id, active_only=active_only
+                ),
+            }
+
+        if verb == "GET" and route_path == "/api/order-reopen/confirmations":
+            order_id = query_params.get("order_id", [None])[0]
+            return HTTPStatus.OK, {
+                "confirmations": runtime.order_reopen.list_confirmations(order_id=order_id),
+            }
+
+        if verb == "GET" and route_path == "/api/order-reopen/losses":
+            order_id = query_params.get("order_id", [None])[0]
+            return HTTPStatus.OK, {
+                "loss_records": runtime.order_reopen.list_loss_records(order_id=order_id),
+            }
+
+        if verb == "GET" and route_path in (
+            "/api/order-reopen/ledger",
+            "/api/orders/ledger",
+            "/api/post-hoc-embargo/ledger",
+            "/api/sampling-embargo/ledger",
+        ):
+            return HTTPStatus.OK, runtime.order_reopen.ledger_summary()
+
+        if verb == "POST" and route_path in (
+            "/api/order-reopen/export",
+            "/api/orders/export",
+            "/api/post-hoc-embargo/export",
+        ):
+            target = body.get("export_path")
+            if not target:
+                tmp_dir = Path(os.environ.get("FCR_EXPORT_DIR", tempfile.gettempdir()))
+                target = str(tmp_dir / "order_reopen_ledger_export.json")
+            receipt = runtime.order_reopen.export_json(target)
             return HTTPStatus.OK, receipt.to_dict()
 
         return HTTPStatus.NOT_FOUND, {

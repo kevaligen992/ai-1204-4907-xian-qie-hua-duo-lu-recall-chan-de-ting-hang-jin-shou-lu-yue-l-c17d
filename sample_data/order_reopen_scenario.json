@@ -1,0 +1,180 @@
+{
+  "scenario_id": "SCN-POSTSAMPLING-20261205-01",
+  "description": "事后抽检禁售追溯：2026-12-05 凌晨抽检发现 LOT-YXI-261204-09 等批次不合格，追溯窗口覆盖 12-04 已确认花单；演示宽/窄重开保留边界、当前召回补位、补位失败待处理与幂等重跑。",
+  "as_of_ts": "2026-12-05T03:00:00Z",
+  "scope_mode": "NARROW",
+  "notices": [
+    {
+      "notice_id": "NTC-SMP-20261205-001",
+      "embargo_version_id": "EMB-POSTSMP-20261205-V01",
+      "lot_id": "LOT-YXI-261204-09",
+      "cultivar_code": "ROSE-CAPPUC-A",
+      "origin_hub": "YXI",
+      "effective_from": "2026-12-04T00:00:00Z",
+      "effective_to": "2026-12-05T12:00:00Z",
+      "inspected_ts": "2026-12-05T01:20:00Z",
+      "issued_ts": "2026-12-05T02:10:00Z",
+      "inspection_code": "POST_SAMPLING_DECAY",
+      "decay_grade": "STEM_BEND_BOTRYTIS",
+      "measured_vase_hours": 33.5,
+      "embargo_reason": "售后回访抽检3束卡布奇诺出现茎弯与灰霉病斑，追溯同批 LOT-YXI-261204-09 全批次事后禁售",
+      "published_by": "qc-post-sampling-yuxi"
+    },
+    {
+      "notice_id": "NTC-SMP-20261205-002",
+      "embargo_version_id": "EMB-POSTSMP-20261205-V02",
+      "lot_id": "LOT-DLU-261204-03",
+      "cultivar_code": "ROSE-DIANA-A",
+      "origin_hub": "DLU",
+      "effective_from": "2026-12-04T12:00:00Z",
+      "effective_to": "2026-12-05T06:00:00Z",
+      "inspected_ts": "2026-12-05T00:50:00Z",
+      "issued_ts": "2026-12-05T02:05:00Z",
+      "inspection_code": "POST_SAMPLING_CHILL",
+      "decay_grade": "CHILL_INJURY",
+      "measured_vase_hours": 40.0,
+      "embargo_reason": "大理产地复检戴安娜粉玫瑰03批次冷链冻伤，追溯窗口覆盖午后排产花单",
+      "published_by": "qc-post-sampling-dali"
+    },
+    {
+      "notice_id": "NTC-SMP-20261205-003",
+      "embargo_version_id": "EMB-POSTSMP-20261205-V03",
+      "lot_id": "LOT-KMG-261204-01",
+      "cultivar_code": "ROSE-CAROLA-A",
+      "origin_hub": "KMG",
+      "effective_from": "2026-12-04T15:00:00Z",
+      "effective_to": "2026-12-04T22:00:00Z",
+      "inspected_ts": "2026-12-05T01:05:00Z",
+      "issued_ts": "2026-12-05T02:15:00Z",
+      "inspection_code": "POST_SAMPLING_ETHYLENE",
+      "decay_grade": "ETHYLENE_BURN",
+      "measured_vase_hours": 41.5,
+      "embargo_reason": "卡罗拉01批次早班乙烯禁售窗口15:00结束后，晚班抽检仍发现乙烯灼伤，对相邻晚窗追加追溯禁售（半开相邻不重叠）",
+      "published_by": "qc-post-sampling-dounan"
+    }
+  ],
+  "orders": [
+    {
+      "order_id": "ORD-SH-20261204-201",
+      "florist_id": "FL-SH-001",
+      "dest_hub": "SHA",
+      "query_text": "红玫瑰 婚礼 长花期 复古玫瑰",
+      "preferred_colors": ["深红", "亮红", "焦糖"],
+      "requested_stems": 400,
+      "min_vase_hours": 72.0,
+      "query_vec": [0.90, 0.22, 0.12, 0.85, 0.34, 0.62],
+      "confirmed_ts": "2026-12-04T08:00:00Z",
+      "stage": "SCHEDULED",
+      "scheduled_ts": "2026-12-04T14:00:00Z",
+      "outbound_ts": "2026-12-05T06:00:00Z",
+      "sourcing_query_id": "Q-SH-20261204-001",
+      "lines": [
+        {"line_id": "OL-201-01", "lot_id": "LOT-YXI-261204-09", "cultivar_code": "ROSE-CAPPUC-A", "stems": 400, "line_seq": 1, "allocated_ts": "2026-12-04T14:05:00Z"}
+      ]
+    },
+    {
+      "order_id": "ORD-SH-20261204-202",
+      "florist_id": "FL-SH-001",
+      "dest_hub": "SHA",
+      "query_text": "卡布奇诺 复古玫瑰 花束",
+      "preferred_colors": ["焦糖"],
+      "requested_stems": 320,
+      "min_vase_hours": 72.0,
+      "query_vec": [0.82, 0.36, 0.24, 0.84, 0.49, 0.58],
+      "confirmed_ts": "2026-12-04T09:30:00Z",
+      "stage": "OUTBOUND",
+      "scheduled_ts": "2026-12-04T15:00:00Z",
+      "outbound_ts": "2026-12-04T18:30:00Z",
+      "outbound_actual_ts": "2026-12-04T18:30:00Z",
+      "lines": [
+        {"line_id": "OL-202-01", "lot_id": "LOT-YXI-261204-09", "cultivar_code": "ROSE-CAPPUC-A", "stems": 320, "line_seq": 1, "allocated_ts": "2026-12-04T15:20:00Z"}
+      ]
+    },
+    {
+      "order_id": "ORD-BJ-20261204-203",
+      "florist_id": "FL-BJ-002",
+      "dest_hub": "PEK",
+      "query_text": "粉百合 粉玫瑰 香槟 洋桔梗 婚礼",
+      "preferred_colors": ["粉白", "浅粉", "香槟"],
+      "requested_stems": 240,
+      "min_vase_hours": 96.0,
+      "query_vec": [0.45, 0.84, 0.42, 0.88, 0.35, 0.50],
+      "confirmed_ts": "2026-12-04T12:00:00Z",
+      "stage": "CONFIRMED",
+      "outbound_ts": "2026-12-05T09:00:00Z",
+      "sourcing_query_id": "Q-BJ-20261204-002",
+      "lines": [
+        {"line_id": "OL-203-01", "lot_id": "LOT-DLU-261204-03", "cultivar_code": "ROSE-DIANA-A", "stems": 240, "line_seq": 1, "allocated_ts": "2026-12-04T12:10:00Z"}
+      ]
+    },
+    {
+      "order_id": "ORD-SZ-20261204-204",
+      "florist_id": "FL-SZ-003",
+      "dest_hub": "SZX",
+      "query_text": "郁金香 蓝绣球 红玫瑰 礼盒",
+      "preferred_colors": ["正红", "湛蓝", "深红"],
+      "requested_stems": 300,
+      "min_vase_hours": 60.0,
+      "query_vec": [0.64, 0.40, 0.52, 0.76, 0.54, 0.53],
+      "confirmed_ts": "2026-12-04T10:30:00Z",
+      "stage": "SCHEDULED",
+      "scheduled_ts": "2026-12-04T16:00:00Z",
+      "outbound_ts": "2026-12-05T07:30:00Z",
+      "sourcing_query_id": "Q-SZ-20261204-003",
+      "lines": [
+        {"line_id": "OL-204-01", "lot_id": "LOT-YXI-261204-09", "cultivar_code": "ROSE-CAPPUC-A", "stems": 160, "line_seq": 1, "allocated_ts": "2026-12-04T16:10:00Z"},
+        {"line_id": "OL-204-02", "lot_id": "LOT-CAN-261204-07", "cultivar_code": "TULIP-RED-A", "stems": 140, "line_seq": 2, "allocated_ts": "2026-12-04T16:12:00Z"}
+      ]
+    },
+    {
+      "order_id": "ORD-SH-20261204-205",
+      "florist_id": "FL-SH-001",
+      "dest_hub": "SHA",
+      "query_text": "红玫瑰 婚礼 大批量",
+      "preferred_colors": ["深红"],
+      "requested_stems": 99999,
+      "min_vase_hours": 72.0,
+      "query_vec": [0.90, 0.22, 0.12, 0.85, 0.34, 0.62],
+      "confirmed_ts": "2026-12-04T11:00:00Z",
+      "stage": "SCHEDULED",
+      "scheduled_ts": "2026-12-04T17:00:00Z",
+      "outbound_ts": "2026-12-05T05:00:00Z",
+      "lines": [
+        {"line_id": "OL-205-01", "lot_id": "LOT-YXI-261204-09", "cultivar_code": "ROSE-CAPPUC-A", "stems": 99999, "line_seq": 1, "allocated_ts": "2026-12-04T17:05:00Z"}
+      ]
+    },
+    {
+      "order_id": "ORD-DLU-20261204-206",
+      "florist_id": "FL-DLU-006",
+      "dest_hub": "SHA",
+      "query_text": "粉康乃馨 探望 长花期 礼盒",
+      "preferred_colors": ["粉红"],
+      "requested_stems": 200,
+      "min_vase_hours": 48.0,
+      "query_vec": [0.35, 0.79, 0.31, 0.95, 0.28, 0.47],
+      "confirmed_ts": "2026-12-04T13:00:00Z",
+      "stage": "CONFIRMED",
+      "outbound_ts": "2026-12-05T10:00:00Z",
+      "lines": [
+        {"line_id": "OL-206-01", "lot_id": "LOT-DLU-261204-10", "cultivar_code": "CARN-PINK-A", "stems": 200, "line_seq": 1, "allocated_ts": "2026-12-04T13:20:00Z"}
+      ]
+    },
+    {
+      "order_id": "ORD-KMG-20261204-207",
+      "florist_id": "FL-SH-001",
+      "dest_hub": "SHA",
+      "query_text": "卡罗拉 红玫瑰 婚礼 晚班",
+      "preferred_colors": ["深红", "亮红"],
+      "requested_stems": 200,
+      "min_vase_hours": 60.0,
+      "query_vec": [0.92, 0.14, 0.08, 0.85, 0.22, 0.65],
+      "confirmed_ts": "2026-12-04T15:30:00Z",
+      "stage": "SCHEDULED",
+      "scheduled_ts": "2026-12-04T19:00:00Z",
+      "outbound_ts": "2026-12-05T04:00:00Z",
+      "lines": [
+        {"line_id": "OL-207-01", "lot_id": "LOT-KMG-261204-01", "cultivar_code": "ROSE-CAROLA-A", "stems": 200, "line_seq": 1, "allocated_ts": "2026-12-04T19:10:00Z"}
+      ]
+    }
+  ]
+}
